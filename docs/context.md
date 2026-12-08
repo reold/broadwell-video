@@ -17,10 +17,13 @@ State at commit `70e2972` (2026-12-08). Read this first after a gap.
 
 ## Next, in order
 
-1. **LUT filters.** Tables are baked in `core/src/lut.rs` (64³ RGBA8 from the
-   same grade maths; tests pass). Still to do: bind one as a 3D texture in
-   `core/src/gpu.rs`, sample it in `grade.wgsl` *and* `grade_y/grade_uv` so
-   preview and export match, and carry the look index + strength on the grade.
+1. **LUT filters.** Eight CC0 `.cube` looks are vendored in `assets/luts/`
+   (`LUT_3D_SIZE 33`, Lightframes free pack, CC0-1.0, see the README there);
+   `core/src/lut.rs` parses and resamples them to 64³ and also bakes the
+   built-in looks from the grade maths. Tests cover both. Still to do: bind one
+   as a 3D texture in `core/src/gpu.rs`, sample it in `grade.wgsl` *and*
+   `grade_y/grade_uv` so preview and export match, and carry the look index +
+   strength on the grade; then list the pack in the Look menu.
 2. **Overlay effect layer.** Own JSON schema: layers with transform/opacity/
    blend-mode keyframes and timing; a multi-layer compositor in the renderer.
 3. **Transitions.** Dual-input WGSL passes (crossfade, wipe, slide, zoom).
