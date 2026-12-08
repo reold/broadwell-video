@@ -65,17 +65,24 @@ bun run tauri dev
 roughly **5 GB** in `target/` **at the repository root** (the Cargo workspace's
 target, not `editor/src-tauri/target`).
 
-Prefer a plain binary without the Vite dev server:
+For a self-contained binary (frontend embedded, no dev server):
 
 ```fish
-cargo build -p hwa-editor
-HWA_VIDEO=~/Downloads/jellyfish-15-mbps-hd-h264.mkv ./target/debug/hwa-editor
+cd editor
+./node_modules/.bin/tauri build --debug --no-bundle
+HWA_VIDEO=~/Downloads/jellyfish-15-mbps-hd-h264.mkv ../target/debug/hwa-editor
 ```
+
+Do **not** run a plain `cargo build -p hwa-editor` binary on its own. A debug
+`cargo` build is a **dev-mode** binary: it loads the UI from
+`http://localhost:1420`, so without `bun run dev` you get the video subsurface,
+no HTML controls, and `connection refused` in the top-left.
 
 A release build (much snappier at runtime; `lto = true` makes it a long build):
 
 ```fish
-cargo build --release -p hwa-editor
+cd editor
+./node_modules/.bin/tauri build --no-bundle
 ```
 
 `HWA_VIDEO` picks the clip; it defaults to
@@ -317,6 +324,11 @@ The exporter verifies with `ffprobe -count_frames`, so a short count is real.
 **The build runs out of disk.** `target/` is ~5 GB debug at the repo root.
 `cargo clean` and rebuild if needed — a clean debug build is ~6 minutes here,
 a release build with LTO is much longer.
+
+**Black window, no controls, `connection refused` top-left.** You are running a
+dev-mode `cargo build` binary without the Vite server. Build with
+`./node_modules/.bin/tauri build --debug --no-bundle`, or start `bun run dev`
+first.
 
 **`Gtk-Message: Failed to load module "appmenu-gtk-module"`.** Harmless.
 

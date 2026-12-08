@@ -12,12 +12,16 @@ Two commands cover the loop:
 cd editor && bun run tauri dev       # the editor, with the Vite dev server
 ```
 
-A plain binary without the dev server:
+A self-contained binary with the frontend embedded (no Vite server):
 
 ```fish
-cargo build -p hwa-editor
+cd editor && ./node_modules/.bin/tauri build --debug --no-bundle
 HWA_VIDEO=/path/to/clip.mp4 ./target/debug/hwa-editor
 ```
+
+A plain `cargo build -p hwa-editor` is a **dev-mode** binary: it loads the UI
+from `http://localhost:1420`, so on its own it shows the video subsurface, no
+controls, and `connection refused`.
 
 - `tauri` is a dev dependency: `bun run tauri dev` from `editor/`, never a bare
   `tauri` (that is `error: Script not found "tauri"`).
