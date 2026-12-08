@@ -5,6 +5,8 @@ time in this project, and most of the cost was mine.
 
 ## Start here
 
+Reading this after a gap? `docs/context.md` has the state and the next step.
+
 Two commands cover the loop:
 
 ```fish

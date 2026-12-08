@@ -157,25 +157,17 @@ For how this compares with what Apple's media stack and the editorial industry's
 standard timeline model actually do — and what that says about where this code
 should go next — see [`docs/architecture.md`](docs/architecture.md).
 
-```
-H.264 file
-  │
-  ├─ iHD VA-API decode ──────────► NV12 surface, in the video engine's pool
-  │
-  ├─ av_hwframe_map ─────────────► DRM_PRIME, two layers
-  │      layer[0] Y  : DRM_FORMAT_R8   pitch = width
-  │      layer[1] UV : DRM_FORMAT_GR88 pitch = width, offset ≈ width × height
-  │
-  ├─ grafting::VulkanDmaBufImport ─► wgpu::Texture<R8Unorm> + <Rg8Unorm>
-  │      one dup()'d fd per plane keeps the GEM object alive; a fence waits on
-  │      the foreign (video engine) queue before the first use
-  │
-  ├─ grade.wgsl ─────────────────► BT.709 YUV→RGB, saturation, gamma
-  │      compute pass, writes Rgba8Unorm
-  │
-  ├─ blit.wgsl ──────────────────► aspect-preserving letterbox → surface
-  │
-  └─ present ────────────────────► wl_subsurface, below the webview
+```mermaid
+flowchart LR
+  A[H.264 file] --> B[iHD VA-API decode<br/>NV12 surface]
+  B --> C[av_hwframe_map<br/>DRM_PRIME: Y R8, UV GR88]
+  C --> D[grafting DMABUF import<br/>wgpu R8Unorm + Rg8Unorm]
+  D --> E[grade.wgsl<br/>BT.709 YUV to RGB, grade]
+  E --> F[blit.wgsl<br/>letterbox]
+  F --> G[wl_subsurface<br/>present]
+  subgraph zero copy [no CPU copy]
+    B --> C --> D
+  end
 ```
 
 ### The Wayland subsurface is the centrepiece
@@ -216,6 +208,16 @@ iteration decodes a frame, grades it through the packed export shaders
 texel, so the readback is a `memcpy` per plane), and copies the result into the
 encoder's own surface through a staging buffer on the GPU. The picture never
 reaches the CPU.
+
+```mermaid
+flowchart LR
+  R[renderer frame] --> P[grade_y / grade_uv<br/>packed R32Uint planes]
+  P --> H[GPU staging copy]
+  H --> V[VA-API surface pool]
+  V --> E[h264 encoder]
+  E --> M[libavformat muxer]
+  M --> C[ffprobe frame count]
+```
 
 The encoder is opened with libavcodec, takes a surface from its own pool per
 frame, and is muxed with libavformat. Pipeline depth is **one picture** on
