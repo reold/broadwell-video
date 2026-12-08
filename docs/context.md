@@ -17,10 +17,10 @@ State at commit `70e2972` (2026-12-08). Read this first after a gap.
 
 ## Next, in order
 
-1. **LUT filters.** Generate 64³ tables, bind a 3D texture in `core/src/gpu.rs`,
-   sample it in `grade.wgsl` *and* `grade_y/grade_uv` so preview and export
-   match, and let `Look::params()` return the LUT choice. That seam exists so the
-   UI and edit/undo model do not change.
+1. **LUT filters.** Tables are baked in `core/src/lut.rs` (64³ RGBA8 from the
+   same grade maths; tests pass). Still to do: bind one as a 3D texture in
+   `core/src/gpu.rs`, sample it in `grade.wgsl` *and* `grade_y/grade_uv` so
+   preview and export match, and carry the look index + strength on the grade.
 2. **Overlay effect layer.** Own JSON schema: layers with transform/opacity/
    blend-mode keyframes and timing; a multi-layer compositor in the renderer.
 3. **Transitions.** Dual-input WGSL passes (crossfade, wipe, slide, zoom).

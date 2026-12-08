@@ -5,6 +5,7 @@ pub mod export;
 pub mod ffmpeg;
 pub mod gpu;
 pub mod looks;
+pub mod lut;
 pub mod renderer;
 pub mod state;
 
