@@ -4,6 +4,7 @@ pub mod encoder;
 pub mod export;
 pub mod ffmpeg;
 pub mod gpu;
+pub mod looks;
 pub mod renderer;
 pub mod state;
 

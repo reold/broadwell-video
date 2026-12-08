@@ -73,6 +73,18 @@
 
   /// What a reset returns a parameter to. Kept beside the controls so the two
   /// cannot drift: these are the values the shaders shipped with.
+  const LOOKS = [
+    "Original",
+    "Cinema",
+    "Food",
+    "Light",
+    "Person",
+    "Retro",
+    "Scenery",
+    "Travel",
+    "Vivid",
+  ];
+
   const GRADE_DEFAULTS: GradeParams = {
     exposure: 0,
     contrast: 1,
@@ -1110,6 +1122,22 @@
                   </svg>
                 </button>
               </div>
+              <label class="param">
+                <span class="param-name">Look</span>
+                <select
+                  onchange={(e) =>
+                    invoke("apply_look", {
+                      clip: selectedClip,
+                      at: i,
+                      look: e.currentTarget.value,
+                    }).catch(() => {})}
+                >
+                  <option value="">Apply look…</option>
+                  {#each LOOKS as look}
+                    <option value={look}>{look}</option>
+                  {/each}
+                </select>
+              </label>
               {#each GRADE_CONTROLS as control}
                 <label class="param">
                   <span class="param-name">{control.label}</span>

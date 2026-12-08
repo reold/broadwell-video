@@ -247,6 +247,32 @@ fn add_grade(state: State<'_, SharedState>, clip: usize) -> Result<(), String> {
 
 /// Replace one effect. A slider drag calls this per pointer move, and the edit
 /// spine folds those into a single undo step.
+/// Apply one of the named looks by writing its grade parameters. One edit, so a
+/// look is one undo step, and the sliders show what it did.
+#[tauri::command]
+fn apply_look(
+    state: State<'_, SharedState>,
+    clip: usize,
+    at: usize,
+    look: String,
+) -> Result<(), String> {
+    let look = hwa_core::looks::Look::from_name(&look)
+        .ok_or_else(|| format!("unknown look {look}"))?;
+    let mut s = state.lock().unwrap();
+    let before = *s
+        .clips
+        .get(clip)
+        .and_then(|c| c.effects.get(at))
+        .ok_or_else(|| format!("no effect {at} on clip {clip}"))?;
+    s.push_edit(hwa_core::state::Edit::SetEffect {
+        clip,
+        at,
+        before,
+        after: hwa_core::state::Effect::Grade(look.params()),
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn set_effect(
     state: State<'_, SharedState>,
@@ -926,6 +952,7 @@ pub fn run() {
             redo,
             add_grade,
             set_effect,
+            apply_look,
             remove_effect,
             cancel_export,
         ])
