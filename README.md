@@ -256,7 +256,7 @@ Export throughput, in-process `h264_vaapi` (CQP 22, no B-frames, GOP 60), over
 | Content | Rate |
 |---|---|
 | 1080p30 real content | 72.8 fps measured over 900 frames; later runs of the same harness reached ~91 fps |
-| 720p30 | 120–126 fps |
+| 720p30 | 120–126 fps measured earlier; **196.9 fps** in a fresh harness run (debug build, transcoded content, 900/900 frames verified) |
 
 The old subprocess path measured 45.1 fps at 1080p30; the in-process encoder
 removed the pipe and the readback (45.1 → 72.8 fps). Pipeline depth and
