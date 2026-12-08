@@ -4,6 +4,12 @@ A hardware-accelerated video editor built around one specific machine: an Intel
 HD Graphics 5500 (Broadwell GT2, Gen8, 24 EU, 15 W) driving a 1366×768 laptop
 panel on CachyOS with KWin on Wayland.
 
+![GPU](https://img.shields.io/badge/GPU-HD%20Graphics%205500-2b6cb0)
+![Vulkan](https://img.shields.io/badge/Vulkan-HasVK%201.3-6b46c1)
+![VA-API](https://img.shields.io/badge/VA--API-iHD-2f855a)
+![UI](https://img.shields.io/badge/UI-Svelte%205%20%2B%20wgpu-d53f3f)
+
+
 Svelte 5 front end, Rust back end, Tauri v2 IPC, and a native wgpu surface
 composited as a Wayland *subsurface* inside the Tauri window — one window, zero
 copy, no X11.
@@ -248,6 +254,22 @@ The separate `hwa-preview` binary keeps the old **subprocess** export path
 | `HWA_EXPORT_GOP` | `30` | with `-bf 0` a drop costs up to one GOP; measured, 186 pictures lost at `-g 30` against 45 at `-g 15` |
 
 ## Measured performance
+
+```mermaid
+xychart-beta
+  title "Export throughput (fps, in-process VA-API)"
+  x-axis ["720p30", "1080p30"]
+  y-axis "fps" 0 --> 210
+  bar [197, 91]
+```
+
+```mermaid
+pie title Frame budget at 1080p (ms)
+  "Blit + present" : 6.0
+  "Import + acquire" : 2.8
+  "Grade" : 0.5
+  "Decode" : 0.4
+```
 
 1080p H.264 on this machine:
 
