@@ -183,7 +183,7 @@ fn source_planes(
         &uv,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(VW * 2),
+            bytes_per_row: Some(VW / 2 * 2),
             rows_per_image: Some(VH / 2),
         },
         wgpu::Extent3d {
@@ -506,7 +506,16 @@ fn strength_controls_how_much_of_the_table_is_used() {
     let mut fx = fixture_or_skip!();
     let look = Look::LUTS[0];
     let full = look.params();
-    let none = GradeParams::default();
+    // Identity sliders: `GradeParams::default()` is the "Original" preset,
+    // which already saturates, so it is not the untouched picture.
+    let none = GradeParams {
+        exposure: 0.0,
+        contrast: 1.0,
+        saturation: 1.0,
+        gamma: 1.0,
+        lut: 0,
+        lut_strength: 1.0,
+    };
     let mut half = full;
     half.lut_strength = 0.5;
 

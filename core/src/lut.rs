@@ -1,9 +1,11 @@
-//! 64³ look-up tables, baked from the same grade maths the shader runs.
+//! 33³ look-up tables, baked from the same grade maths the shader runs.
 //!
 //! The shader samples a table instead of evaluating the grade per pixel once a
 //! look is active. Two kinds share one path: the built-in presets, baked here
 //! from `looks.rs`, and the eight CC0 `.cube` files in `assets/luts/`, parsed
-//! and resampled to the same 64³ cube at startup.
+//! and resampled to the same 33³ cube at startup. 33 is the lattice the CC0
+//! files use, so a vendored look is copied rather than resampled; a larger
+//! table was measured to make every 1080p export frame slower on HasVK.
 //!
 //! The table is uploaded as a 3D texture by `gpu::Pipelines::ensure_lut` and
 //! sampled by `grade.wgsl`, `grade_y.wgsl` and `grade_uv.wgsl` from the same
@@ -13,8 +15,10 @@
 use crate::looks::Look;
 use crate::state::GradeParams;
 
-/// Edge length of the cube. 64 is the usual 3D-LUT size: 1 MiB as RGBA8.
-pub const SIZE: usize = 64;
+/// Edge length of the cube. 33 is the vendored pack's own lattice: 143 KiB as
+/// RGBA8. 64³ (1 MiB) was measured at 63 fps against 87 fps for 33³ in the
+/// `editor_export` harness, so the extra resolution was not worth the frame time.
+pub const SIZE: usize = 33;
 
 /// RGBA8 texels, indexed `(b * SIZE + g) * SIZE + r` — the x-fastest order a
 /// 3D texture upload wants.
@@ -145,7 +149,7 @@ fn identity_cube() -> Table {
     t
 }
 
-/// Bake one look into a 64³ RGBA8 cube.
+/// Bake one look into a 33³ RGBA8 cube.
 pub fn bake(look: Look) -> Table {
     let params = look.params();
     let mut table = vec![0u8; SIZE * SIZE * SIZE * 4];
@@ -203,7 +207,7 @@ mod tests {
     #[test]
     fn table_is_a_full_cube() {
         assert_eq!(bake(Look::Original).len(), SIZE * SIZE * SIZE * 4);
-        assert_eq!(SIZE * SIZE * SIZE * 4, 1024 * 1024);
+        assert_eq!(SIZE, 33, "the vendored pack's own lattice");
     }
 
     #[test]
@@ -263,9 +267,9 @@ mod tests {
 
     #[test]
     fn an_out_of_range_index_falls_back_to_identity() {
-        let (size, table) = table(200);
+        let (size, identity) = table(200);
         assert_eq!(size, 2);
-        assert_eq!(table, table(0).1);
+        assert_eq!(identity, table(0).1);
     }
 }
 
@@ -435,7 +439,7 @@ mod asset_tests {
         let entry = &PACK[0];
         let (_, table) = table(1);
         let direct = parse_cube(entry.cube).unwrap();
-        assert_eq!(table, direct, "resampling a 64³ table must not change it");
+        assert_eq!(table, direct, "a table at the source lattice must round-trip unchanged");
     }
 
     #[test]

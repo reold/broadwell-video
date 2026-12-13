@@ -140,6 +140,7 @@ impl Look {
                 contrast: 1.18,
                 saturation: 0.9,
                 gamma: 1.05,
+                ..GradeParams::default()
             },
             // Warm and saturated, as food filters are.
             Look::Food => GradeParams {
@@ -147,6 +148,7 @@ impl Look {
                 contrast: 1.05,
                 saturation: 1.55,
                 gamma: 0.98,
+                ..GradeParams::default()
             },
             // Airy and bright.
             Look::Light => GradeParams {
@@ -154,6 +156,7 @@ impl Look {
                 contrast: 0.95,
                 saturation: 1.15,
                 gamma: 0.92,
+                ..GradeParams::default()
             },
             // Flat and gentle on skin.
             Look::Person => GradeParams {
@@ -161,6 +164,7 @@ impl Look {
                 contrast: 0.97,
                 saturation: 1.1,
                 gamma: 1.02,
+                ..GradeParams::default()
             },
             // Faded, low contrast.
             Look::Retro => GradeParams {
@@ -168,6 +172,7 @@ impl Look {
                 contrast: 0.9,
                 saturation: 0.8,
                 gamma: 1.15,
+                ..GradeParams::default()
             },
             // Deep and clean.
             Look::Scenery => GradeParams {
@@ -175,6 +180,7 @@ impl Look {
                 contrast: 1.12,
                 saturation: 1.5,
                 gamma: 1.0,
+                ..GradeParams::default()
             },
             // Bright and punchy.
             Look::Travel => GradeParams {
@@ -182,6 +188,7 @@ impl Look {
                 contrast: 1.08,
                 saturation: 1.45,
                 gamma: 0.95,
+                ..GradeParams::default()
             },
             // Maximum colour.
             Look::Vivid => GradeParams {
@@ -189,6 +196,7 @@ impl Look {
                 contrast: 1.15,
                 saturation: 1.8,
                 gamma: 1.0,
+                ..GradeParams::default()
             },
             // Handled above; listed so adding a variant does not compile by
             // accident.

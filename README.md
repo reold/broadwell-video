@@ -304,6 +304,12 @@ Effect budget, measured by chaining no-op compute passes:
 | 4 | 86 fps |
 | 8 | 54 fps |
 
+A LUT look costs about **1.6 ms per 1080p export frame**, because it is one
+extra filtered texture fetch per pixel: 113.8 fps without a look against 97.1
+with "Silver Rain", measured over 150 frames with `editor_export`, mean RGB
+checked as well as the frame count. The table is 33³ (143 KiB); at 64³ it cost
+7 ms per frame for the same picture.
+
 Marginal cost is ~1.5 ms per chained full-frame pass. Point operations (colour
 grade, contrast, curves, LUT, vignette, grain, chroma key) fuse into
 `grade.wgsl` for roughly +0.05 ms each; only spatial effects (blur, sharpen,

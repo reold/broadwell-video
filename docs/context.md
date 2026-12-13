@@ -1,9 +1,8 @@
 # Handoff context
 
-State at 2026-12-13, after the LUT work was written. Read this first after a
-gap, then [lut-handoff.md](lut-handoff.md). That code was **never compiled or
-run**: the machine that wrote it had no Rust or FFmpeg toolchain. Run
-`./scripts/verify.sh` before trusting any of it.
+State at 2026-12-13, after the LUT work was verified and fixed on the target
+machine. Read this first after a gap, then [lut-handoff.md](lut-handoff.md).
+`./scripts/verify.sh` passes.
 
 ## Where things stand
 
@@ -24,6 +23,11 @@ run**: the machine that wrote it had no Rust or FFmpeg toolchain. Run
   texture, and `looked()` in all three grade shaders samples it, so the export
   and the preview use the same table. `core/tests/lut_gpu.rs` checks the preview
   against the CPU table, and the export against the preview, for all eight.
+- The table is **33³**, the pack's own lattice, not 64³. A 1 MiB table cost about
+  7 ms per 1080p export frame on HasVK (a bound-but-unsampled big texture was
+  enough to cause it; a 2D atlas of the same table measured the same). Measured
+  by `editor_export`: 113.8 fps without a look, 97 fps with one, 150/150 frames
+  and a per-look mean RGB shift.
 - Look strength has a slider that appears when a LUT look is active.
 
 ## Next, in order

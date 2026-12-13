@@ -190,38 +190,42 @@ impl Runner {
         // be measured in the export as well as on screen. The name is the menu
         // label: HWA_TEST_LUT="Coastal Mist"
         if let Ok(name) = std::env::var("HWA_TEST_LUT") {
-            match hwa_core::looks::Look::from_name(name.trim()) {
-                Some(look) => {
-                    let params = look.params();
-                    let mut s = state.lock().unwrap();
-                    for clip in s.clips.iter_mut() {
-                        let at = clip
-                            .effects
-                            .iter()
-                            .position(|e| matches!(e, hwa_core::state::Effect::Grade(_)));
-                        match at {
-                            Some(at) => {
-                                if let Some(hwa_core::state::Effect::Grade(p)) =
-                                    clip.effects.get_mut(at)
-                                {
-                                    *p = params;
-                                }
-                            }
-                            None => clip
+            let name = name.trim();
+            // An empty value is an unset-looking variable, not a misspelt look.
+            if !name.is_empty() {
+                match hwa_core::looks::Look::from_name(name) {
+                    Some(look) => {
+                        let params = look.params();
+                        let mut s = state.lock().unwrap();
+                        for clip in s.clips.iter_mut() {
+                            let at = clip
                                 .effects
-                                .push(hwa_core::state::Effect::Grade(params)),
+                                .iter()
+                                .position(|e| matches!(e, hwa_core::state::Effect::Grade(_)));
+                            match at {
+                                Some(at) => {
+                                    if let Some(hwa_core::state::Effect::Grade(p)) =
+                                        clip.effects.get_mut(at)
+                                    {
+                                        *p = params;
+                                    }
+                                }
+                                None => clip
+                                    .effects
+                                    .push(hwa_core::state::Effect::Grade(params)),
+                            }
                         }
+                        s.look_version += 1;
+                        println!(
+                            "look: {} (table {} at {:.2}) on {} clips",
+                            look.name(),
+                            params.lut,
+                            params.lut_strength,
+                            s.clips.len()
+                        );
                     }
-                    s.look_version += 1;
-                    println!(
-                        "look: {} (table {} at {:.2}) on {} clips",
-                        look.name(),
-                        params.lut,
-                        params.lut_strength,
-                        s.clips.len()
-                    );
+                    None => eprintln!("look: unknown look {name:?}"),
                 }
-                None => eprintln!("look: unknown look {name:?}"),
             }
         }
 

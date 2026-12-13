@@ -1,10 +1,31 @@
 # LUT work: handoff
 
-**Status: code written, not compiled and not run.** The machine this was written
-on has no Rust toolchain and no FFmpeg development files, so `cargo check`,
-`./scripts/verify.sh` and the GPU tests were never executed. `bun run check`
-(svelte-check) passed with 0 errors and 0 warnings. Treat the Rust as unverified
-until the commands below pass.
+**Status: verified on the target machine.** `./scripts/verify.sh` passes (core
+tests, `svelte-check`, debug builds), including the four GPU tests in
+`core/tests/lut_gpu.rs`. Real clips were exported with and without a look and
+the pixels were checked, not just the frame counts.
+
+What was broken when this branch arrived, and how it was fixed:
+
+- `looks.rs` preset initialisers lacked the new `lut` / `lut_strength` fields,
+  so `hwa-core` did not compile. They now use `..GradeParams::default()`.
+- `lut.rs`'s out-of-range test shadowed the `table` function with its binding.
+- `core/tests/lut_gpu.rs` gave the half-size UV source plane the full-width row
+  stride, so the test's own texture upload failed validation.
+- The same test compared a look-less picture against `GradeParams::default()`,
+  which is the "Original" preset and is not neutral. It now uses identity
+  sliders.
+- **The table was resampled to 64³ (1 MiB).** That cost real export time on
+  HasVK (about 7 ms per 1080p frame): a 1080p export ran at 63 fps with a look
+  against 113 fps without one,
+  and the cost followed the texture's size, not its dimensionality (a 2D atlas
+  of the same table measured the same, so it was reverted; a 33³ table runs at
+  ~97 fps). The table is now 33³, the vendored pack's own lattice, so a cube is
+  copied rather than resampled. Measured with `editor_export`, 1080p30,
+  150 frames, same clip: no look 113.8 fps, "Original" 116.4, "Silver Rain"
+  97.1, "Midnight City" 97.5, "Coastal Mist" 96.8; every file held 150 frames
+  with no blank chroma, and mean RGB shifted per look (no look 94/93/81,
+  Midnight City 80/110/81, Coastal Mist 106/104/98).
 
 ## What the change does
 
@@ -16,7 +37,7 @@ on the GPU, in addition to the nine slider presets that already existed.
     `include_str!`. No data directory beside the binary.
   - `table(index)`: index 0 is a 2³ identity cube (32 bytes; trilinear
     interpolation of a linear map is exact), `1..=8` is that file resampled to
-    64³. A parse error falls back to identity and prints, so a bad asset cannot
+    33³. A parse error falls back to identity and prints, so a bad asset cannot
     kill the render loop.
   - `table_for_look(look)`: presets are baked from the grade maths, LUT looks are
     parsed from their file.
@@ -66,6 +87,8 @@ cargo test -p hwa-core
 bun run --cwd editor check
 ```
 
+All four pass on the target machine.
+
 `core/tests/lut_gpu.rs` is new and needs `/dev/dri` (or `HWA_ALLOW_NO_GPU=1` to
 skip, which proves nothing). It asserts, for all eight tables and three colours:
 
@@ -79,20 +102,15 @@ skip, which proves nothing). It asserts, for all eight tables and three colours:
 Point 2 is the one that matters most: preview and export drift is the bug class
 this pipeline exists to prevent.
 
-## Most likely compile errors, in order
+## The compile errors that were real
 
-1. `vec3<f32>(textureDimensions(lut_tex))` in the three shaders. The conversion
-   constructor from `vec3<u32>` is valid WGSL; if naga disagrees, use
-   `vec3<f32>(f32(td.x), f32(td.y), f32(td.z))` with `let td = textureDimensions(lut_tex);`.
-2. The 48-byte uniform against the WGSL struct. All twelve fields are `f32`, so
-   the struct is 48 bytes with 4-byte alignment; `min_binding_size` and the
-   buffer must both be 48.
-3. `apply_grade_for_source(&mut self)`. All three call sites are in `&mut self`
-   methods, but a borrow error there is plausible.
-4. `core/tests/lut_gpu.rs` uses wgpu 30 names copied from `tests/letterbox.rs`
-   (`TexelCopyTextureInfo`, `TexelCopyBufferLayout`, `PollType::Wait`). If a
-   readback helper needs a tweak, that is where it is.
-5. `serde_json` was added to `core/Cargo.toml` dev-dependencies for one test.
+1. The missing `lut` / `lut_strength` fields in `looks.rs` (fixed above).
+2. The shadowed `table` binding in `lut.rs`'s test.
+3. The GPU test's row stride, and its neutral-grade assumption.
+
+The rest of the guesses in the original note (the `vec3<f32>` conversion, the
+48-byte uniform, `&mut self`, wgpu 30 names, `serde_json`) were all correct as
+written.
 
 ## Measure it, do not just look at it
 

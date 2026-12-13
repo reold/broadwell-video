@@ -210,7 +210,7 @@ fn make_yuv_grade_bgl(
                 count: None,
             },
             // The look-up table. Filtering on all three axes is what makes one
-            // texture fetch a trilinear read of a 64³ (or 2³) cube.
+            // texture fetch a trilinear read of a 33³ (or 2³) cube.
             wgpu::BindGroupLayoutEntry {
                 binding: 4,
                 visibility: wgpu::ShaderStages::COMPUTE,
