@@ -8,6 +8,10 @@
     contrast: number;
     saturation: number;
     gamma: number;
+    /// 0 for none, else 1..=8 into the vendored pack.
+    lut: number;
+    /// How much of the table replaces the graded picture, 0..1.
+    lut_strength: number;
   };
 
   /// The Rust enum serialises as an externally tagged object, one key per
@@ -85,11 +89,26 @@
     "Vivid",
   ];
 
+  /// The eight CC0 tables in assets/luts/. Applying one sets the sliders to
+  /// identity, so the table is the whole look; Strength blends it back.
+  const LUT_LOOKS = [
+    "Coastal Mist",
+    "Ember Portrait",
+    "Golden Hour Glow",
+    "Ink Stone",
+    "Midnight City",
+    "Rose Fade",
+    "Sage Garden",
+    "Silver Rain",
+  ];
+
   const GRADE_DEFAULTS: GradeParams = {
     exposure: 0,
     contrast: 1,
     saturation: 1.4,
     gamma: 1.1,
+    lut: 0,
+    lut_strength: 1,
   };
 
   const GRADE_CONTROLS: {
@@ -1133,11 +1152,34 @@
                     }).catch(() => {})}
                 >
                   <option value="">Apply look…</option>
-                  {#each LOOKS as look}
-                    <option value={look}>{look}</option>
-                  {/each}
+                  <optgroup label="Presets">
+                    {#each LOOKS as look}
+                      <option value={look}>{look}</option>
+                    {/each}
+                  </optgroup>
+                  <optgroup label="LUT pack">
+                    {#each LUT_LOOKS as look}
+                      <option value={look}>{look}</option>
+                    {/each}
+                  </optgroup>
                 </select>
               </label>
+              {#if effect.Grade.lut !== 0}
+                <label class="param">
+                  <span class="param-name">Look strength</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.02"
+                    value={effect.Grade.lut_strength}
+                    onpointerdown={beginUndoGroup}
+                    oninput={(e) =>
+                      setGradeParam(i, "lut_strength", Number(e.currentTarget.value))}
+                  />
+                  <span class="param-value">{effect.Grade.lut_strength.toFixed(2)}</span>
+                </label>
+              {/if}
               {#each GRADE_CONTROLS as control}
                 <label class="param">
                   <span class="param-name">{control.label}</span>

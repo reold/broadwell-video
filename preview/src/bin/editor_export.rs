@@ -186,6 +186,45 @@ impl Runner {
             }
         }
 
+        // Optional: apply one of the named looks, so the table it samples can
+        // be measured in the export as well as on screen. The name is the menu
+        // label: HWA_TEST_LUT="Coastal Mist"
+        if let Ok(name) = std::env::var("HWA_TEST_LUT") {
+            match hwa_core::looks::Look::from_name(name.trim()) {
+                Some(look) => {
+                    let params = look.params();
+                    let mut s = state.lock().unwrap();
+                    for clip in s.clips.iter_mut() {
+                        let at = clip
+                            .effects
+                            .iter()
+                            .position(|e| matches!(e, hwa_core::state::Effect::Grade(_)));
+                        match at {
+                            Some(at) => {
+                                if let Some(hwa_core::state::Effect::Grade(p)) =
+                                    clip.effects.get_mut(at)
+                                {
+                                    *p = params;
+                                }
+                            }
+                            None => clip
+                                .effects
+                                .push(hwa_core::state::Effect::Grade(params)),
+                        }
+                    }
+                    s.look_version += 1;
+                    println!(
+                        "look: {} (table {} at {:.2}) on {} clips",
+                        look.name(),
+                        params.lut,
+                        params.lut_strength,
+                        s.clips.len()
+                    );
+                }
+                None => eprintln!("look: unknown look {name:?}"),
+            }
+        }
+
         if let Some(steps) = self.grade_steps {
             // Settle on a frame, then move a parameter the way a drag does. The
             // position must not change: a look change re-grades the frame that is

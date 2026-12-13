@@ -251,6 +251,18 @@ impl App {
                                     binding: 3,
                                     resource: self.pipelines.grade_uniform.as_entire_binding(),
                                 },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: wgpu::BindingResource::TextureView(
+                                        &self.pipelines.lut_view,
+                                    ),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 5,
+                                    resource: wgpu::BindingResource::Sampler(
+                                        &self.pipelines.lut_sampler,
+                                    ),
+                                },
                             ],
                         });
                     {
@@ -287,6 +299,22 @@ impl App {
                                         &self.pipelines.out_y_view,
                                     ),
                                 },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: self.pipelines.grade_uniform.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: wgpu::BindingResource::TextureView(
+                                        &self.pipelines.lut_view,
+                                    ),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 5,
+                                    resource: wgpu::BindingResource::Sampler(
+                                        &self.pipelines.lut_sampler,
+                                    ),
+                                },
                             ],
                         });
                     let bg_uv = self
@@ -308,6 +336,22 @@ impl App {
                                     binding: 2,
                                     resource: wgpu::BindingResource::TextureView(
                                         &self.pipelines.out_uv_view,
+                                    ),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 3,
+                                    resource: self.pipelines.grade_uniform.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 4,
+                                    resource: wgpu::BindingResource::TextureView(
+                                        &self.pipelines.lut_view,
+                                    ),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 5,
+                                    resource: wgpu::BindingResource::Sampler(
+                                        &self.pipelines.lut_sampler,
                                     ),
                                 },
                             ],

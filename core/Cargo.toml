@@ -19,3 +19,4 @@ bytemuck.workspace = true
 [dev-dependencies]
 pollster.workspace = true
 naga = { version = "30", features = ["wgsl-in"] }
+serde_json.workspace = true

@@ -1,12 +1,14 @@
 //! 64³ look-up tables, baked from the same grade maths the shader runs.
 //!
 //! The shader samples a table instead of evaluating the grade per pixel once a
-//! look is active. The tables are generated, not shipped: no image asset, no
-//! licence, and a look is still one entry in `Look::ALL`.
+//! look is active. Two kinds share one path: the built-in presets, baked here
+//! from `looks.rs`, and the eight CC0 `.cube` files in `assets/luts/`, parsed
+//! and resampled to the same 64³ cube at startup.
 //!
-//! Not wired to the GPU yet. The next step binds a table as a 3D texture in
-//! `gpu.rs`, samples it in `grade.wgsl` *and* `grade_y`/`grade_uv` (so export
-//! matches the preview), and lets the grade carry a look index and strength.
+//! The table is uploaded as a 3D texture by `gpu::Pipelines::ensure_lut` and
+//! sampled by `grade.wgsl`, `grade_y.wgsl` and `grade_uv.wgsl` from the same
+//! WGSL function, so the export matches the preview. Binding 0 of the texture
+//! is red, which is the order the table is stored in.
 
 use crate::looks::Look;
 use crate::state::GradeParams;
@@ -40,6 +42,107 @@ pub fn grade(params: &GradeParams, rgb: [f32; 3]) -> [f32; 3] {
 
 fn quantize(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
+
+/// One vendored `.cube` look. `name` is what the Look menu shows, `slug` is the
+/// file it came from, and `cube` is the file itself, compiled into the binary so
+/// a built editor needs no data directory beside it.
+pub struct LutEntry {
+    pub name: &'static str,
+    pub slug: &'static str,
+    pub cube: &'static str,
+}
+
+/// The vendored pack, in menu order. `Look` carries the same order: entry `i`
+/// here is look index `i + 1` on the grade, and index 0 is "none".
+pub const PACK: [LutEntry; 8] = [
+    LutEntry {
+        name: "Coastal Mist",
+        slug: "coastal-mist",
+        cube: include_str!("../../assets/luts/coastal-mist.cube"),
+    },
+    LutEntry {
+        name: "Ember Portrait",
+        slug: "ember-portrait",
+        cube: include_str!("../../assets/luts/ember-portrait.cube"),
+    },
+    LutEntry {
+        name: "Golden Hour Glow",
+        slug: "golden-hour-glow",
+        cube: include_str!("../../assets/luts/golden-hour-glow.cube"),
+    },
+    LutEntry {
+        name: "Ink Stone",
+        slug: "ink-stone",
+        cube: include_str!("../../assets/luts/ink-stone.cube"),
+    },
+    LutEntry {
+        name: "Midnight City",
+        slug: "midnight-city",
+        cube: include_str!("../../assets/luts/midnight-city.cube"),
+    },
+    LutEntry {
+        name: "Rose Fade",
+        slug: "rose-fade",
+        cube: include_str!("../../assets/luts/rose-fade.cube"),
+    },
+    LutEntry {
+        name: "Sage Garden",
+        slug: "sage-garden",
+        cube: include_str!("../../assets/luts/sage-garden.cube"),
+    },
+    LutEntry {
+        name: "Silver Rain",
+        slug: "silver-rain",
+        cube: include_str!("../../assets/luts/silver-rain.cube"),
+    },
+];
+
+/// The table for a look index: 0 is a 2-cube identity, `1..=PACK.len()` is that
+/// vendored file resampled to [`SIZE`].
+///
+/// A parse failure falls back to identity with a message rather than ending the
+/// render loop. The asset tests parse every file, so a broken one fails the
+/// build's verdict, not the user's session.
+pub fn table(index: u8) -> (u32, Table) {
+    if index == 0 {
+        return (2, identity_cube());
+    }
+    let Some(entry) = PACK.get(index as usize - 1) else {
+        eprintln!("lut: no look {index}; using identity");
+        return (2, identity_cube());
+    };
+    match parse_cube(entry.cube) {
+        Ok(table) => (SIZE as u32, table),
+        Err(e) => {
+            eprintln!("lut: {}: {e}; using identity", entry.name);
+            (2, identity_cube())
+        }
+    }
+}
+
+/// The table a look renders through, whichever kind it is. Presets are baked
+/// from the grade maths, the vendored pack is parsed from its `.cube`.
+pub fn table_for_look(look: Look) -> (u32, Table) {
+    match look.lut_index() {
+        0 => (SIZE as u32, bake(look)),
+        index => table(index),
+    }
+}
+
+/// Identity as a 2³ cube. Trilinear interpolation reproduces a linear function
+/// exactly, so two samples per axis is enough for "no look" and it costs 32
+/// bytes instead of a megabyte.
+fn identity_cube() -> Table {
+    let mut t = Vec::with_capacity(2 * 2 * 2 * 4);
+    for b in 0..2u8 {
+        for g in 0..2u8 {
+            for r in 0..2u8 {
+                t.extend_from_slice(&[r * 255, g * 255, b * 255, 255]);
+            }
+        }
+    }
+    t
 }
 
 /// Bake one look into a 64³ RGBA8 cube.
@@ -122,13 +225,47 @@ mod tests {
     }
 
     #[test]
-    fn looks_bake_to_different_tables() {
-        let original = bake(Look::Original);
+    fn every_look_has_its_own_table() {
+        // Presets are baked from the grade maths, the vendored pack is parsed
+        // from its `.cube`; both have to end up as distinct numeric tables.
+        let (size, original) = table_for_look(Look::Original);
+        assert_eq!(size, SIZE as u32);
         for look in Look::ALL {
             if look != Look::Original {
-                assert_ne!(bake(look), original, "{} bakes like Original", look.name());
+                let (got_size, table) = table_for_look(look);
+                assert_eq!(got_size, SIZE as u32, "{} size", look.name());
+                assert_ne!(table, original, "{} is the unedited picture", look.name());
             }
         }
+        for (i, a) in Look::LUTS.iter().enumerate() {
+            for b in &Look::LUTS[i + 1..] {
+                assert_ne!(
+                    table_for_look(*a).1,
+                    table_for_look(*b).1,
+                    "{} and {} are the same table",
+                    a.name(),
+                    b.name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_look_is_a_2_cube_identity() {
+        let (size, table) = table(0);
+        assert_eq!(size, 2);
+        assert_eq!(table.len(), 32);
+        // The corner at (1, 1, 1) is white and the corner at (0, 0, 0) is black.
+        assert_eq!(&table[0..4], &[0, 0, 0, 255]);
+        assert_eq!(&table[4..8], &[255, 0, 0, 255]);
+        assert_eq!(&table[28..32], &[255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn an_out_of_range_index_falls_back_to_identity() {
+        let (size, table) = table(200);
+        assert_eq!(size, 2);
+        assert_eq!(table, table(0).1);
     }
 }
 
@@ -278,6 +415,27 @@ mod asset_tests {
             assert!(table.chunks(4).any(|p| p[0] != 0 || p[1] != 0 || p[2] != 0), "{name} is black");
         }
         assert_ne!(tables[0].1, tables[1].1, "two looks are identical");
+    }
+
+    #[test]
+    fn every_pack_entry_parses_to_a_full_table() {
+        for (i, entry) in PACK.iter().enumerate() {
+            let (size, table) = table(i as u8 + 1);
+            assert_eq!(size, SIZE as u32, "{}", entry.name);
+            assert_eq!(table.len(), SIZE * SIZE * SIZE * 4, "{}", entry.name);
+            assert!(
+                !entry.slug.is_empty() && !entry.name.is_empty(),
+                "pack entry {i} has no name"
+            );
+        }
+    }
+
+    #[test]
+    fn a_pack_table_matches_its_cube_at_the_nodes() {
+        let entry = &PACK[0];
+        let (_, table) = table(1);
+        let direct = parse_cube(entry.cube).unwrap();
+        assert_eq!(table, direct, "resampling a 64³ table must not change it");
     }
 
     #[test]

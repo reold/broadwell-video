@@ -16,6 +16,20 @@ pub struct GradeParams {
     pub saturation: f32,
     /// Applied as `pow(c, 1/gamma)`. 1 is unchanged.
     pub gamma: f32,
+    /// Which look-up table the grade samples: 0 for none, else `1..=8` into
+    /// `lut::PACK`. Applied after the four sliders, so a table can be layered on
+    /// top of a hand grade.
+    #[serde(default)]
+    pub lut: u8,
+    /// How much of the table replaces the graded picture, 0..1. Defaults to
+    /// full, which is what a look from the menu means; a missing field from an
+    /// older frontend therefore cannot silently disable a look.
+    #[serde(default = "full_strength")]
+    pub lut_strength: f32,
+}
+
+fn full_strength() -> f32 {
+    1.0
 }
 
 impl GradeParams {
@@ -32,6 +46,8 @@ impl Default for GradeParams {
             contrast: 1.0,
             saturation: 1.4,
             gamma: 1.1,
+            lut: 0,
+            lut_strength: 1.0,
         }
     }
 }

@@ -1,16 +1,14 @@
-//! Filter looks: named grade presets.
+//! Filter looks: named grade presets, and the eight LUTs in `assets/luts/`.
 //!
-//! Reference filters are 3D LUTs. This pipeline has no LUT texture yet, so the same
-//! idea is expressed with the grade's four parameters: a look applies in the
-//! preview and the export through the one path that already exists, and every
-//! application is an ordinary `SetEffect` edit, so undo works unchanged. When a
-//! LUT node lands, `params()` can return its coefficients instead and the UI and
-//! edit model stay as they are.
+//! A look is still just a `GradeParams`: the presets fill the four sliders, and
+//! the LUT looks set the sliders to identity and name a table index. Both apply
+//! through the same `grade.wgsl` / `grade_y` / `grade_uv` path, and both are an
+//! ordinary `SetEffect` edit, so undo and the export need no special case.
 
 use crate::state::GradeParams;
 
-/// Filter categories, reduced to what four grade parameters can
-/// express. Order is the menu order, Original first.
+/// Filter categories. The first nine are sliders; the last eight name a table
+/// from `lut::PACK`. Order is the menu order, Original first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Look {
     Original,
@@ -22,10 +20,39 @@ pub enum Look {
     Scenery,
     Travel,
     Vivid,
+    CoastalMist,
+    EmberPortrait,
+    GoldenHourGlow,
+    InkStone,
+    MidnightCity,
+    RoseFade,
+    SageGarden,
+    SilverRain,
 }
 
 impl Look {
-    pub const ALL: [Look; 9] = [
+    pub const ALL: [Look; 17] = [
+        Look::Original,
+        Look::Cinema,
+        Look::Food,
+        Look::Light,
+        Look::Person,
+        Look::Retro,
+        Look::Scenery,
+        Look::Travel,
+        Look::Vivid,
+        Look::CoastalMist,
+        Look::EmberPortrait,
+        Look::GoldenHourGlow,
+        Look::InkStone,
+        Look::MidnightCity,
+        Look::RoseFade,
+        Look::SageGarden,
+        Look::SilverRain,
+    ];
+
+    /// The nine looks that only move the sliders, in menu order.
+    pub const PRESETS: [Look; 9] = [
         Look::Original,
         Look::Cinema,
         Look::Food,
@@ -36,6 +63,28 @@ impl Look {
         Look::Travel,
         Look::Vivid,
     ];
+
+    /// The vendored pack's looks, in menu order. Index `i` here is table
+    /// `i + 1`, which is what `lut::PACK` holds.
+    pub const LUTS: [Look; 8] = [
+        Look::CoastalMist,
+        Look::EmberPortrait,
+        Look::GoldenHourGlow,
+        Look::InkStone,
+        Look::MidnightCity,
+        Look::RoseFade,
+        Look::SageGarden,
+        Look::SilverRain,
+    ];
+
+    /// Which table this look samples: 0 for none, else `1..=8` into `lut::PACK`.
+    pub fn lut_index(self) -> u8 {
+        Look::LUTS
+            .iter()
+            .position(|look| *look == self)
+            .map(|i| i as u8 + 1)
+            .unwrap_or(0)
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -48,6 +97,14 @@ impl Look {
             Look::Scenery => "Scenery",
             Look::Travel => "Travel",
             Look::Vivid => "Vivid",
+            Look::CoastalMist => "Coastal Mist",
+            Look::EmberPortrait => "Ember Portrait",
+            Look::GoldenHourGlow => "Golden Hour Glow",
+            Look::InkStone => "Ink Stone",
+            Look::MidnightCity => "Midnight City",
+            Look::RoseFade => "Rose Fade",
+            Look::SageGarden => "Sage Garden",
+            Look::SilverRain => "Silver Rain",
         }
     }
 
@@ -60,7 +117,21 @@ impl Look {
 
     /// The grade that renders this look. Values stay inside the slider ranges in
     /// `GRADE_CONTROLS`, so a chosen look is always reachable by hand.
+    ///
+    /// A LUT look sets the sliders to identity: the table was authored to be the
+    /// whole look, so grading first would change what its author intended. Its
+    /// strength defaults to 1, and the Strength slider can take it back down.
     pub fn params(self) -> GradeParams {
+        if self.lut_index() != 0 {
+            return GradeParams {
+                exposure: 0.0,
+                contrast: 1.0,
+                saturation: 1.0,
+                gamma: 1.0,
+                lut: self.lut_index(),
+                lut_strength: 1.0,
+            };
+        }
         match self {
             Look::Original => GradeParams::default(),
             // Muted, contrasty, slightly lifted shadows.
@@ -119,6 +190,16 @@ impl Look {
                 saturation: 1.8,
                 gamma: 1.0,
             },
+            // Handled above; listed so adding a variant does not compile by
+            // accident.
+            Look::CoastalMist
+            | Look::EmberPortrait
+            | Look::GoldenHourGlow
+            | Look::InkStone
+            | Look::MidnightCity
+            | Look::RoseFade
+            | Look::SageGarden
+            | Look::SilverRain => unreachable!("a LUT look returns before the match"),
         }
     }
 }
@@ -134,20 +215,39 @@ mod tests {
 
     #[test]
     fn every_look_is_finite_and_distinct() {
-        let mut seen: Vec<[f32; 4]> = Vec::new();
+        let mut seen: Vec<([f32; 4], u8)> = Vec::new();
         for look in Look::ALL {
-            let values = look.params().to_array();
+            let params = look.params();
+            let values = params.to_array();
             for value in values {
                 assert!(value.is_finite(), "{} has a non-finite parameter", look.name());
             }
+            assert!(params.lut_strength.is_finite(), "{} strength", look.name());
+            let key = (values, params.lut);
             if look != Look::Original {
                 assert!(
-                    !seen.contains(&values),
+                    !seen.contains(&key),
                     "{} duplicates another look",
                     look.name()
                 );
             }
-            seen.push(values);
+            seen.push(key);
+        }
+    }
+
+    #[test]
+    fn the_pack_and_the_menu_agree() {
+        assert_eq!(Look::PRESETS.len() + Look::LUTS.len(), Look::ALL.len());
+        for (i, look) in Look::LUTS.iter().enumerate() {
+            assert_eq!(look.lut_index(), i as u8 + 1, "{}", look.name());
+            assert_eq!(
+                crate::lut::PACK[i].name,
+                look.name(),
+                "menu order and table order disagree at {i}"
+            );
+        }
+        for look in Look::PRESETS {
+            assert_eq!(look.lut_index(), 0, "{} is not a LUT look", look.name());
         }
     }
 

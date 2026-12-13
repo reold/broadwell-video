@@ -992,6 +992,9 @@ impl PreviewRenderer {
             wgpu::TextureFormat::Rg8Unorm,
         )?;
 
+        // Before the bind groups: the look decides which table they point at.
+        self.apply_grade_for_source(self.last_pts);
+
         let bg_y = self
             .host
             .device
@@ -1014,6 +1017,14 @@ impl PreviewRenderer {
                     wgpu::BindGroupEntry {
                         binding: 3,
                         resource: self.pipelines.grade_uniform.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&self.pipelines.lut_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.lut_sampler),
                     },
                 ],
             });
@@ -1040,10 +1051,16 @@ impl PreviewRenderer {
                         binding: 3,
                         resource: self.pipelines.grade_uniform.as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: wgpu::BindingResource::TextureView(&self.pipelines.lut_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.lut_sampler),
+                    },
                 ],
             });
-
-        self.apply_grade_for_source(self.last_pts);
 
         let mut enc = self
             .host
@@ -1164,11 +1181,13 @@ impl PreviewRenderer {
     }
 
     /// Push the grade of the clip at this source position into the uniform the
-    /// three grade shaders read.
+    /// three grade shaders read, and bind the table it samples.
     ///
-    /// Per frame rather than per clip change: sixteen bytes is nothing, and it
-    /// leaves no state to keep in step when the timeline is cut.
-    fn apply_grade_for_source(&self, source_ms: i64) {
+    /// Per frame rather than per clip change: forty-eight bytes and one byte of
+    /// comparison is nothing, and it leaves no state to keep in step when the
+    /// timeline is cut. `ensure_lut` only uploads when the clip's look actually
+    /// changed.
+    fn apply_grade_for_source(&mut self, source_ms: i64) {
         let (params, placement) = {
             let s = self.state.lock().unwrap();
             match s.clip_index_for_source(source_ms) {
@@ -1176,12 +1195,15 @@ impl PreviewRenderer {
                 None => (Default::default(), Default::default()),
             }
         };
-        // One uniform for both: the look and where the picture sits are read by
-        // the same three shaders and travel together.
-        let mut values = [0.0f32; 8];
-        values[..4].copy_from_slice(&params.to_array());
-        values[4..].copy_from_slice(&placement.to_array());
-        self.pipelines.set_grade_params(&self.host.queue, values);
+        self.pipelines
+            .ensure_lut(&self.host.device, &self.host.queue, params.lut);
+        // One uniform for all of it: the sliders, where the picture sits and
+        // which table to sample are read by the same three shaders and travel
+        // together.
+        self.pipelines.set_grade_params(
+            &self.host.queue,
+            crate::gpu::grade_uniform_values(&params, &placement),
+        );
     }
 
     /// The imported view of one encoder surface plane, created once per surface.
@@ -1305,6 +1327,14 @@ impl PreviewRenderer {
                         wgpu::BindGroupEntry {
                             binding: 3,
                             resource: self.pipelines.grade_uniform.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: wgpu::BindingResource::TextureView(&self.pipelines.lut_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
+                            resource: wgpu::BindingResource::Sampler(&self.pipelines.lut_sampler),
                         },
                     ],
                 });

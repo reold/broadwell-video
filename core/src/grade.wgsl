@@ -11,9 +11,30 @@ struct GradeParams {
     offset_x: f32,
     offset_y: f32,
     rotation: f32,
+    lut_index: f32,
+    lut_strength: f32,
+    pad0: f32,
+    pad1: f32,
 };
 
 @group(0) @binding(3) var<uniform> params: GradeParams;
+@group(0) @binding(4) var lut_tex: texture_3d<f32>;
+@group(0) @binding(5) var lut_sampler: sampler;
+
+// The look-up table, sampled trilinearly. The texture holds the table with red
+// fastest, so x is red. A texel centre sits on a lattice node, which is why the
+// coordinate is scaled by (n-1) before the half texel is added. Strength 0, or
+// no table, returns the picture untouched.
+fn looked(rgb_in: vec3<f32>) -> vec3<f32> {
+    if (params.lut_index < 0.5 || params.lut_strength <= 0.0) {
+        return rgb_in;
+    }
+    let n = vec3<f32>(textureDimensions(lut_tex));
+    let uv = (clamp(rgb_in, vec3<f32>(0.0), vec3<f32>(1.0)) * (n - vec3<f32>(1.0))
+        + vec3<f32>(0.5)) / n;
+    let table = textureSampleLevel(lut_tex, lut_sampler, uv, 0.0).rgb;
+    return mix(rgb_in, table, clamp(params.lut_strength, 0.0, 1.0));
+}
 
 // The grade, in one place, textually identical in all three grade shaders.
 //
@@ -42,7 +63,7 @@ fn graded(rgb_in: vec3<f32>) -> vec3<f32> {
     let luma = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
     c = mix(vec3<f32>(luma), c, params.saturation);
     c = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
-    return pow(c, vec3<f32>(1.0 / params.gamma));
+    return looked(pow(c, vec3<f32>(1.0 / params.gamma)));
 }
 
 @compute @workgroup_size(8, 8)

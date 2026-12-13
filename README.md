@@ -122,6 +122,7 @@ appears on stock KWin.
 | Play / pause / seek / scrub at display rate | works |
 | Timeline clips: split at playhead, trim, delete | works |
 | Grade effect chain and transform (scale / position / rotation) | works |
+| Filter looks: nine presets and eight CC0 3D LUTs, with a strength | works |
 | Undo / redo (gesture-based grouping) | works |
 | Hardware `h264_vaapi` export, in-process, frame-count verified | works — the default |
 | Audio | not started |
@@ -318,6 +319,7 @@ warp) need their own passes.
 | `HWA_TEST_CLIPS` | — | timeline spec for `preview/src/bin/editor_export`, e.g. `"0-5000,10000-15000"` |
 | `HWA_TEST_SCALE` | — | preview scale for `editor_export` |
 | `HWA_TEST_GRADE_AT` | — | apply grade at a timeline position in `editor_export` |
+| `HWA_TEST_LUT` | — | apply a named look in `editor_export`, e.g. `"Coastal Mist"` |
 | `HWA_TEST_EXPOSURE` | — | exposure override for `editor_export` (`1.0` brightens) |
 | `HWA_TEST_UNDO` | — | undo scenario for `editor_export`, e.g. `delete:1` |
 | `HWA_ALLOW_NO_GPU` | — | tests acknowledge a machine with no Vulkan adapter |
@@ -377,6 +379,9 @@ the summary. `HWA_ALLOW_NO_GPU=1` is the explicit opt-out.
   PAL widescreen cases and the fallback when a stream declares no SAR.
 - `core/tests/shader_validation.rs` — every WGSL file parsed and validated with
   the same naga front end `wgpu` uses.
+- `core/tests/lut_gpu.rs` — with a LUT look on the clip, the preview shows what
+  the CPU's `lut::sample` says the table holds, and the export reconstructs to
+  the same colour as the preview. Both checked for all eight tables.
 - `core/tests/export_throughput.rs` — the ignored harness above; reports fps and
   verifies the frames in the file.
 - `core/src/renderer.rs` — loop pacing rules, including the playback

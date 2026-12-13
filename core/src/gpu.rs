@@ -37,20 +37,52 @@ pub struct Pipelines {
     pub blit_uniform: wgpu::Buffer,
     /// The grade parameters, shared by the preview and export grade shaders.
     pub grade_uniform: wgpu::Buffer,
+    /// The active look-up table as a 3D texture (binding 4 of every grade
+    /// shader). A 2-cube identity when no look is active, so the binding is
+    /// always valid and "no look" is one uniform value, not a missing resource.
+    pub lut_texture: wgpu::Texture,
+    pub lut_view: wgpu::TextureView,
+    pub lut_sampler: wgpu::Sampler,
+    /// Which `lut::table` index `lut_view` holds, so a look change is one upload.
+    pub lut_index: Option<u8>,
 }
 
 /// Size of the `blit_uniform` contents: a single `vec4<f32>`.
 pub const BLIT_UNIFORM_SIZE: u64 = 16;
 
-/// Size of the grade and transform parameters: two `vec4<f32>`.
-pub const GRADE_UNIFORM_SIZE: u64 = 32;
+/// Size of the grade parameters: three `vec4<f32>` -- the four sliders, the
+/// placement, and the look index plus strength.
+pub const GRADE_UNIFORM_SIZE: u64 = 48;
 
 /// The look and placement this project shipped before either was adjustable.
 ///
-/// exposure, contrast, saturation, gamma, then scale, offset x, offset y, pad.
-/// Kept as the buffer's initial contents so a project with nothing set on it
-/// renders exactly as it always did.
-pub const GRADE_NEUTRAL: [f32; 8] = [0.0, 1.0, 1.4, 1.1, 1.0, 0.0, 0.0, 0.0];
+/// exposure, contrast, saturation, gamma; scale, offset x, offset y, rotation;
+/// look index, look strength, pad, pad. Kept as the buffer's initial contents so
+/// a project with nothing set on it renders exactly as it always did.
+pub const GRADE_NEUTRAL: [f32; 12] = [
+    0.0, 1.0, 1.4, 1.1, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+];
+
+/// The uniform contents for one clip's grade, in the order the shaders declare.
+///
+/// Shared by the render loop and the GPU tests so the two cannot disagree about
+/// where a field lives.
+pub fn grade_uniform_values(
+    params: &crate::state::GradeParams,
+    placement: &crate::state::Transform,
+) -> [f32; 12] {
+    let mut values = [0.0f32; 12];
+    values[..4].copy_from_slice(&params.to_array());
+    values[4..8].copy_from_slice(&placement.to_array());
+    values[8] = params.lut as f32;
+    // No table means no sampling at all, whatever strength was left behind.
+    values[9] = if params.lut == 0 {
+        0.0
+    } else {
+        params.lut_strength.clamp(0.0, 1.0)
+    };
+    values
+}
 
 /// `(video_aspect, target_aspect, 0, 0)` for `blit.wgsl`.
 ///
@@ -64,8 +96,26 @@ pub fn letterbox_params(video_aspect: f32, target_w: u32, target_h: u32) -> [f32
 
 impl Pipelines {
     /// Update the grade parameters. Call before submitting the frame.
-    pub fn set_grade_params(&self, queue: &wgpu::Queue, params: [f32; 8]) {
+    pub fn set_grade_params(&self, queue: &wgpu::Queue, params: [f32; 12]) {
         queue.write_buffer(&self.grade_uniform, 0, bytemuck::cast_slice(&params));
+    }
+
+    /// Upload the table for `index`, if it is not the one already bound.
+    ///
+    /// Called from the render loop once per frame: the comparison is two bytes,
+    /// and it means a look change costs one upload rather than one per frame.
+    /// The old texture is dropped here; wgpu keeps it alive until the last bind
+    /// group that refers to it has finished.
+    pub fn ensure_lut(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, index: u8) {
+        if self.lut_index == Some(index) {
+            return;
+        }
+        let (size, table) = crate::lut::table(index);
+        self.lut_texture = make_lut_texture(device, queue, size, &table);
+        self.lut_view = self
+            .lut_texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.lut_index = Some(index);
     }
 
     /// Update the letterbox parameters. Call before submitting the frame.
@@ -159,8 +209,69 @@ fn make_yuv_grade_bgl(
                 },
                 count: None,
             },
+            // The look-up table. Filtering on all three axes is what makes one
+            // texture fetch a trilinear read of a 64³ (or 2³) cube.
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
         ],
     })
+}
+
+/// A 3D texture holding one look-up table, red fastest, as a 3D upload wants.
+fn make_lut_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    size: u32,
+    table: &[u8],
+) -> wgpu::Texture {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("lut-3d"),
+        size: wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: size,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D3,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        table,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(size * 4),
+            rows_per_image: Some(size),
+        },
+        wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: size,
+        },
+    );
+    texture
 }
 
 fn make_grade_pipeline(
@@ -426,6 +537,21 @@ pub fn build_pipelines(
     host.queue
         .write_buffer(&blit_uniform, 0, bytemuck::cast_slice(&neutral));
 
+    // The table the grade samples, and the sampler that makes a fetch trilinear.
+    let lut_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("lut-sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    let (lut_size, lut_table) = crate::lut::table(0);
+    let lut_texture = make_lut_texture(device, &host.queue, lut_size, &lut_table);
+    let lut_view = lut_texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let lut_index = Some(0);
+
     Pipelines {
         grade_pipeline,
         grade_bgl,
@@ -444,6 +570,10 @@ pub fn build_pipelines(
         blit_sampler,
         blit_uniform,
         grade_uniform,
+        lut_texture,
+        lut_view,
+        lut_sampler,
+        lut_index,
         noop_pipeline,
         noop_bgl,
         ping_a_texture,
