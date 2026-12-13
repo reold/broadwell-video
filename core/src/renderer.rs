@@ -505,7 +505,7 @@ impl PreviewRenderer {
                         if let Some(in_ms) = next_clip_in {
                             self.clip_index += 1;
                             self.clip_frame_seen = false;
-                            unsafe { self.ff.seek_to_ms(in_ms)? };
+                            self.ff.seek_to_ms(in_ms)?;
                             self.prune_to_ms = Some(in_ms);
                             self.seeks += 1;
                             continue;
@@ -622,7 +622,7 @@ impl PreviewRenderer {
                             // of the file. The walk then reset itself to an
                             // earlier clip and replayed it forever: an export of
                             // overlapping clips never finished at all.
-                            unsafe { self.ff.seek_to_ms(in_ms)? };
+                            self.ff.seek_to_ms(in_ms)?;
                             self.prune_to_ms = Some(in_ms);
                             self.seeks += 1;
                             continue;

@@ -77,6 +77,22 @@ therefore treat the file as the source of truth, not the exit status: the frame
 count is verified with `ffprobe -count_frames` and a clean count is reported as
 success with a note. Do not "fix" this by ignoring the file check.
 
+## Hard scrubbing can fail one surface sync (handled)
+
+Dragging the playhead hard enough makes iHD fail `vaSyncSurface` for one frame:
+
+```
+[AVHWFramesContext @ ...] Failed to sync surface 0x2: 1 (operation failed).
+av_hwframe_map failed (-5); skipping the frame and clearing the import cache.
+```
+
+It is reproduced by `editor_export <clip> scrub 12` (1–3 times per 12 s of hard
+scrubbing, ~410 frames presented, 0 errors). Mapping the same frame again fails
+with the same `-5`, so the surface really is unusable, not merely late — the
+renderer skips that frame, clears the import cache and carries on. This is not
+a seek bug and not something to make fatal: a fatal return here once stopped
+the picture for good while the frontend kept taking pointer events.
+
 ## Broadwell has no low-power encoder
 
 Intel's platform table lists BDW as **`D/Es`** for AVC — decode plus
